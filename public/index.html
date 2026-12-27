@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>挥韵 V1.0 · 合唱指挥智能教学与实训</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">挥</span><div><strong>挥韵</strong><span>合唱指挥智能教学与实训系统 V1.0</span></div></div>
+  <nav id="nav">
+    <button data-view="dashboard" class="active">工作台</button>
+    <button data-view="pose">姿态标定</button>
+    <button data-view="pattern">拍型训练</button>
+    <button data-view="choir">虚拟合唱团</button>
+    <button data-view="bimanual">双手协调</button>
+    <button data-view="score">总谱任务</button>
+    <button data-view="review">量化复盘</button>
+    <button data-view="training">实训管理</button>
+    <button data-view="report">考核报告</button>
+  </nav>
+</header>
+<main>
+  <section id="view-dashboard" class="view active">
+    <h1>工作台</h1>
+    <div id="dash-cards" class="cards"></div>
+    <div class="panel">
+      <h2>最近训练与评价</h2>
+      <div id="dash-latest">尚未生成训练记录</div>
+    </div>
+    <div class="panel">
+      <h2>实训流程</h2>
+      <ol class="steps">
+        <li>姿态标定：载入关键点帧，计算肩宽、臂长、身体中心与自然活动范围。</li>
+        <li>拍型训练：选择二拍、三拍、四拍或六拍模板，生成示范或含错轨迹并评估纠错。</li>
+        <li>虚拟合唱团：由击拍间隔、挥拍幅度与左手指令驱动四声部速度、力度与进入收拍。</li>
+        <li>双手协调：诊断双手同步模仿、提示滞后、节拍中断并生成针对性训练任务。</li>
+        <li>总谱任务：解析 MusicXML，提取弱起、声部进入、延长记号等关键位置并生成分段任务。</li>
+        <li>量化复盘：六维评分、雷达图、轨迹热力图、节拍偏差曲线与错误时间轴。</li>
+        <li>实训管理与考核报告：布置分阶段任务、提交训练记录、汇总班级共性问题。</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="view-pose" class="view">
+    <h1>人体姿态标定</h1>
+    <div class="two-col">
+      <div class="panel">
+        <h2>关键点预览</h2>
+        <canvas id="pose-canvas" width="640" height="420"></canvas>
+        <div class="btn-row">
+          <button id="pose-load" class="secondary">载入标定样例</button>
+          <button id="pose-calibrate" class="primary">执行标定</button>
+        </div>
+        <div id="pose-msg" class="msg"></div>
+      </div>
+      <div class="panel">
+        <h2>标定结果</h2>
+        <div id="pose-result" class="result"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-pattern" class="view">
+    <h1>标准拍型识别与实时纠错</h1>
+    <div class="panel">
+      <div class="form-row">
+        <label>拍型模板<select id="pat-pattern"></select></label>
+        <label>目标 BPM<input id="pat-bpm" type="number" value="80" min="40" max="160"></label>
+        <label>轨迹类型<select id="pat-mode">
+          <option value="standard">标准示范轨迹</option>
+          <option value="weakBeat3">含错：第3拍幅度不足</option>
+          <option value="highBeat1">含错：第1拍击拍偏高</option>
+          <option value="unstable">含错：挥拍速度不稳</option>
+        </select></label>
+        <button id="pat-gen" class="secondary">生成轨迹</button>
+        <button id="pat-eval" class="primary">评估轨迹</button>
+        <button id="pat-save" class="secondary">保存训练记录</button>
+      </div>
+      <div id="pat-msg" class="msg"></div>
+      <div class="canvas-wrap"><canvas id="pat-canvas" width="760" height="420"></canvas></div>
+      <div id="pat-result" class="result"></div>
+    </div>
+  </section>
+
+  <section id="view-choir" class="view">
+    <h1>虚拟合唱团动态响应</h1>
+    <div class="panel">
+      <div id="choir-parts" class="voice-grid"></div>
+      <div class="form-row">
+        <label>分声部停止S（秒）<input id="choir-stop-time" type="number" step="0.05" value="1.5"></label>
+        <label>声部提示S（秒）<input id="choir-cue-time" type="number" step="0.05" value="2.25"></label>
+        <label>渐强时间（秒）<input id="choir-cresc-time" type="number" step="0.05" value="3.0"></label>
+        <label>收拍时间（秒）<input id="choir-cutoff-time" type="number" step="0.05" value="5.0"></label>
+        <button id="choir-run" class="primary">按当前轨迹驱动</button>
+        <button id="choir-play" class="secondary">播放试听</button>
+      </div>
+      <div id="choir-msg" class="msg"></div>
+      <div id="choir-summary" class="result"></div>
+      <h2>响应时间线</h2>
+      <div id="choir-timeline"></div>
+    </div>
+  </section>
+
+  <section id="view-bimanual" class="view">
+    <h1>左右手独立控制与多声部协调</h1>
+    <div class="panel">
+      <div class="form-row">
+        <label>双手场景<select id="bi-scenario">
+          <option value="standard">标准：左手独立提示</option>
+          <option value="sync">问题：双手同步模仿</option>
+          <option value="lag">问题：左手提示滞后</option>
+          <option value="incomplete">问题：左手指令未完成</option>
+        </select></label>
+        <label>拍型<select id="bi-pattern"><option value="p4">四拍子</option><option value="p3">三拍子</option><option value="p2">二拍子</option></select></label>
+        <label>BPM<input id="bi-bpm" type="number" value="80" min="40" max="160"></label>
+        <button id="bi-run" class="primary">分析双手协调</button>
+      </div>
+      <div id="bi-msg" class="msg"></div>
+      <div class="canvas-wrap"><canvas id="bi-canvas" width="760" height="400"></canvas></div>
+      <div class="two-col">
+        <div class="panel inner"><h2>诊断结果</h2><div id="bi-result" class="result"></div></div>
+        <div class="panel inner"><h2>针对性训练任务</h2><div id="bi-drills" class="result"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-score" class="view">
+    <h1>合唱总谱解析与指挥任务生成</h1>
+    <div class="two-col">
+      <div class="panel">
+        <h2>合唱总谱</h2>
+        <div id="work-list"></div>
+        <h2 style="margin-top:14px">导入 MusicXML</h2>
+        <textarea id="xml-text" rows="7" placeholder="粘贴 score-partwise MusicXML 文本"></textarea>
+        <div class="btn-row">
+          <button id="xml-sample" class="secondary">载入示例总谱</button>
+          <button id="xml-import" class="primary">解析并保存</button>
+        </div>
+        <div id="xml-msg" class="msg"></div>
+      </div>
+      <div class="panel">
+        <h2>总谱概要</h2>
+        <div id="work-detail" class="result"></div>
+        <h2 style="margin-top:12px">关键位置</h2>
+        <div id="key-positions"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>分段指挥任务与滚动提示</h2>
+      <div id="task-list" class="task-list"></div>
+    </div>
+  </section>
+
+  <section id="view-review" class="view">
+    <h1>指挥动作量化评价与可视化复盘</h1>
+    <div class="panel">
+      <div class="form-row">
+        <label>训练记录<select id="rv-session"></select></label>
+        <button id="rv-load" class="primary">载入评价</button>
+        <button id="rv-replay" class="secondary">慢速回放</button>
+        <button id="rv-loop" class="secondary">错误片段循环</button>
+      </div>
+      <div id="rv-msg" class="msg"></div>
+      <div id="rv-dimensions" class="dim-grid"></div>
+      <div class="two-col">
+        <div class="panel inner"><h2>能力雷达图</h2><canvas id="rv-radar" width="360" height="300"></canvas></div>
+        <div class="panel inner"><h2>挥拍轨迹热力图</h2><canvas id="rv-heatmap" width="360" height="300"></canvas></div>
+      </div>
+      <div class="two-col">
+        <div class="panel inner"><h2>节拍偏差曲线</h2><canvas id="rv-curve" width="520" height="240"></canvas></div>
+        <div class="panel inner"><h2>错误动作时间轴</h2><div id="rv-timeline"></div></div>
+      </div>
+      <div class="panel inner">
+        <h2>教师调整：评价权重与人工确认</h2>
+        <div class="form-row">
+          <label>节拍<input id="w-beat" type="number" step="0.05" value="0.2"></label>
+          <label>拍型<input id="w-pattern" type="number" step="0.05" value="0.2"></label>
+          <label>稳定<input id="w-stability" type="number" step="0.05" value="0.15"></label>
+          <label>双手<input id="w-bimanual" type="number" step="0.05" value="0.15"></label>
+          <label>声部<input id="w-voice" type="number" step="0.05" value="0.15"></label>
+          <label>表现<input id="w-expression" type="number" step="0.05" value="0.15"></label>
+          <button id="rv-recalc" class="secondary">按权重重新计算</button>
+        </div>
+        <div class="form-row">
+          <label>人工确认维度<select id="rv-override-dim">
+            <option value="expression">音乐表现</option>
+            <option value="pattern">拍型规范性</option>
+            <option value="beat">节拍准确性</option>
+            <option value="stability">动作稳定性</option>
+            <option value="bimanual">双手协调性</option>
+            <option value="voice">声部控制能力</option>
+          </select></label>
+          <label>确认分值<input id="rv-override-val" type="number" value="90" min="0" max="100"></label>
+          <label>确认理由<input id="rv-override-reason" value="个人艺术风格合理，教师人工确认"></label>
+          <button id="rv-override-apply" class="primary">应用人工确认</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-training" class="view">
+    <h1>师范生教学实训与教师管理</h1>
+    <div class="two-col">
+      <div class="panel">
+        <h2>班级与学生名单</h2>
+        <div class="form-row">
+          <label>班级<select id="tr-class"></select></label>
+          <button id="tr-class-refresh" class="secondary">刷新</button>
+        </div>
+        <div id="tr-class-students" class="result"></div>
+        <h2 style="margin-top:12px">新建班级</h2>
+        <div class="form-row">
+          <label>班级名称<input id="tr-class-name" placeholder="如 音乐教育2302班"></label>
+        </div>
+        <textarea id="tr-students" rows="4" placeholder="每行一名学生姓名"></textarea>
+        <button id="tr-class-add" class="primary">创建班级</button>
+        <div id="tr-class-msg" class="msg"></div>
+      </div>
+      <div class="panel">
+        <h2>分阶段实训任务</h2>
+        <div id="tr-assignments" class="result"></div>
+        <h2 style="margin-top:12px">布置新任务</h2>
+        <div class="form-row">
+          <label>班级<select id="tr-asg-class"></select></label>
+          <label>作品<select id="tr-asg-work"></select></label>
+        </div>
+        <div class="form-row">
+          <label>任务标题<input id="tr-asg-title" value="《晨歌》分阶段指挥实训"></label>
+          <label>阶段（逗号分隔）<input id="tr-asg-stages" value="分段练习,双手协调,完整指挥"></label>
+          <label>截止日期<input id="tr-asg-due" value="2026-12-31"></label>
+          <button id="tr-asg-add" class="primary">布置任务</button>
+        </div>
+        <div id="tr-asg-msg" class="msg"></div>
+        <h2 style="margin-top:12px">提交训练记录</h2>
+        <div class="form-row">
+          <label>任务<select id="tr-sub-asg"></select></label>
+          <label>学生<select id="tr-sub-student"></select></label>
+          <label>训练记录<select id="tr-sub-session"></select></label>
+          <button id="tr-submit" class="primary">提交并生成评价</button>
+        </div>
+        <div id="tr-sub-msg" class="msg"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-report" class="view">
+    <h1>班级实训档案与阶段性报告</h1>
+    <div class="panel">
+      <div class="form-row">
+        <label>班级<select id="rp-class"></select></label>
+        <button id="rp-run" class="primary">生成班级报告</button>
+      </div>
+      <div id="rp-summary" class="cards"></div>
+      <div class="two-col">
+        <div class="panel inner"><h2>常见动作错误统计</h2><div id="rp-errors"></div></div>
+        <div class="panel inner"><h2>六维平均能力与薄弱项</h2><div id="rp-weak"></div></div>
+      </div>
+      <div class="panel inner"><h2>学生实训档案</h2><div id="rp-students"></div></div>
+    </div>
+  </section>
+</main>
+<script src="js/app.js"></script>
+</body>
+</html>
